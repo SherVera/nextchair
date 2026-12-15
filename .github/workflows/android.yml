@@ -1,0 +1,60 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    paths: ['apps/mobile/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: 'URL del backend (opcional; si no, usa la variable API_URL del repo o la de app.json)'
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      EXPO_PUBLIC_API_URL: ${{ github.event.inputs.api_url || vars.API_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - name: Prebuild (genera el proyecto Android nativo)
+        run: npx expo prebuild --platform android --clean --no-install
+      - name: Compilar APK release (firmado con la debug key, solo para pruebas)
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+      - name: Renombrar
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk "out/nextchair-${GITHUB_RUN_NUMBER}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nextchair-apk
+          path: apps/mobile/out/*.apk
+      - name: Publicar release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: Nextchair APK ${{ github.run_number }}
+          body: |
+            APK de prueba de Nextchair (build ${{ github.run_number }}).
+            Servidor: ${{ env.EXPO_PUBLIC_API_URL || 'el de app.json (se puede cambiar en la pantalla de login)' }}
+          files: apps/mobile/out/*.apk
+          make_latest: true
