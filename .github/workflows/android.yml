@@ -22,7 +22,15 @@ jobs:
     env:
       EXPO_PUBLIC_API_URL: ${{ github.event.inputs.api_url || vars.API_URL }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout (repo SHA-256, actions/checkout solo soporta SHA-1)
+        working-directory: .
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" \
+            clone --depth 1 --branch "${GITHUB_REF_NAME}" "https://github.com/${GITHUB_REPOSITORY}" "$RUNNER_TEMP/src"
+          shopt -s dotglob && mv "$RUNNER_TEMP/src"/* .
+          git log -1 --oneline
       - uses: actions/setup-node@v4
         with:
           node-version: 22
